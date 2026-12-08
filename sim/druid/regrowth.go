@@ -18,6 +18,12 @@ func (druid *Druid) registerRegrowth(_ int32, rank *spelldata.Spell) {
 
 	config := spelldata.SpellConfig(&druid.Unit, rank, spelldata.Magic(core.ProcMaskSpellHealing))
 	config.Hot = spelldata.DotConfig(rank, tick, spelldata.RankLabel(rank, &druid.Unit))
+	// At level 60, Rank 5 keeps about two thirds of both coefficients (EV-0274).
+	if druid.Level == 60 && rank.ID == 8941 {
+		const coefficientShare = 0.651
+		config.BonusCoefficient *= coefficientShare
+		config.Hot.BonusCoefficient *= coefficientShare
+	}
 	config.Hot.OnTick = func(sim *core.Simulation, target *core.Unit, dot *core.Dot) {
 		dot.Spell.CalcAndDealPeriodicHealing(sim, target, tick.Average(), dot.Spell.OutcomeTickHealingCrit)
 	}

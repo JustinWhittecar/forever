@@ -165,6 +165,39 @@ func TestRegrowthRanksShareOneHot(t *testing.T) {
 	}
 }
 
+func TestRegrowthRankFiveHealingPowerAtLevelSixty(t *testing.T) {
+	sim, druid, ally := healerSim(t)
+	spell := spellByID(t, druid, 8941)
+	row := spelldata.MustFind(8941)
+	heal, tick := row.HealEffect(), row.PeriodicEffect()
+	druid.AddStatDynamic(sim, stats.HealingPower, 1000-druid.GetStat(stats.HealingPower))
+	power := spell.HealingPower(ally)
+
+	spell.SkipCastAndApplyEffects(sim, ally)
+	direct := spell.SpellMetrics[ally.UnitIndex].TotalHealing
+
+	// Use the fitted slopes from EV-0274 to check the direct range and tick amount.
+	const directSlope, tickSlope = 0.1868, 0.0462
+	directMult := talentMultiplier(17104, 5, 1)
+	low := (heal.Min() + directSlope*power) * directMult
+	high := (heal.Max() + directSlope*power) * directMult
+	if direct < low-2 || direct > high+2 {
+		t.Errorf("Regrowth Rank 5 healed %.2f, want %.2f to %.2f", direct, low, high)
+	}
+
+	runUntil(t, sim, 60)
+	metrics := spell.SpellMetrics[ally.UnitIndex]
+	if metrics.Ticks == 0 || metrics.CritTicks != 0 {
+		t.Fatalf("Regrowth Rank 5 ticked %d times (%d crits), want non-crit ticks", metrics.Ticks, metrics.CritTicks)
+	}
+	tickMult := talentMultiplier(17104, 5, 2) * talentMultiplier(1223081, 5, 1)
+	want := (tick.Average() + tickSlope*power) * tickMult
+	got := (metrics.TotalHealing - direct) / float64(metrics.Ticks)
+	if !core.WithinToleranceFloat64(want, got, 0.3) {
+		t.Errorf("Regrowth Rank 5 ticked for %.2f, want %.2f", got, want)
+	}
+}
+
 // Wild Growth heals the druid's party, pets included. Its ticks step down by a seventh of the tick's
 // base under the tick's multipliers (EV-0274).
 func TestWildGrowthTicksStepDownOverTheDruidsParty(t *testing.T) {
